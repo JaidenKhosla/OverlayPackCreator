@@ -1,10 +1,11 @@
-use  std::{collections::HashMap, fs::{self, read_dir}, io, path::{Path, PathBuf}};
-use image::{self, DynamicImage, GenericImageView, ImageBuffer, Rgb, RgbImage};
-use indicatif::ProgressBar;
+use  std::{fs::{self, read_dir}, io, path::{Path, PathBuf}, thread::self};
+use image::{self, DynamicImage, GenericImageView, ImageBuffer, Rgba};
+use rand::{rng, seq::SliceRandom};
 
 const MAX_IMAGE_SIZE: u32 = 128;
 const OPACITY: f32 = 0.5;
 
+const TEXTURES_PER_THREAD: usize = 100;
 struct TexturePack
 {
     path: PathBuf,
@@ -70,34 +71,69 @@ impl TexturePack
         Ok(dst.to_path_buf())
     }
 
-    pub fn overlay(&self, image_path: &Path) -> Result<(), Box<dyn std::error::Error>>
+    pub fn convert(&self)
     {
-        println!("Started overlay process!");
-        let img: DynamicImage = image::open(&image_path).unwrap();
+        // let copy = TexturePack::copy(&self.path,  &std::env::current_dir().unwrap().join("weezer")).unwrap();
 
+        let mut files = TexturePack::walk(&self.path).into_iter().filter(|path| path.to_string_lossy().ends_with(".png")).collect::<Vec<PathBuf>>();
+        let _ = files.shuffle(&mut rng());
+
+        let pool = files.chunks(TEXTURES_PER_THREAD).map(|chunk| chunk.to_vec()).collect::<Vec<Vec<PathBuf>>>();
+        let mut thread_pool = vec![];
+
+        println!("THREADS: {}", pool.len());
+
+        let mut id = 0;
+
+        for slice in pool
+        {
+            let overlay_img = self.overlay_img.clone();
+            let resize_factor = self.resize_factor;
+            let curr_id = id;
+
+            let thread = thread::spawn(move || {
+                slice.into_iter().for_each(|path| TexturePack::overlay(resize_factor, &overlay_img, &path).unwrap());
+                println!("Thread {curr_id} finished!");
+            });
+
+            thread_pool.push(thread);
+        
+            id += 1;
+        }
+
+        for thread in thread_pool
+        {
+            thread.join().unwrap();
+        }
+    }
+
+    pub fn overlay(resize_factor: f32, overlay_img: &ImageBuffer<Rgba<u8>, Vec<u8>>, image_path: &Path) -> Result<(), Box<dyn std::error::Error>>
+    {
+        // println!("Started overlay process!");
+        let img: DynamicImage = image::open(&image_path).unwrap();
 
         let (image_width, image_height) = img.dimensions();
 
-        let fitted = img.resize_exact((image_width as f32 * self.resize_factor) as u32, (image_height as f32 * self.resize_factor) as u32, image::imageops::FilterType::Nearest);
+        let fitted = img.resize_exact((image_width as f32 * resize_factor) as u32, (image_height as f32 * resize_factor) as u32, image::imageops::FilterType::Nearest);
 
         let (image_width, image_height) = fitted.dimensions();
 
-        let (overlay_width, overlay_height) = self.overlay_img.dimensions();
+        let (overlay_width, overlay_height) = overlay_img.dimensions();
 
         let mut altered_img = fitted;
 
-        println!("Image: ({image_width}, {image_height})");
-        println!("Overlay: ({overlay_width}, {overlay_height})");    
+        // println!("Image: ({image_width}, {image_height})");
+        // println!("Overlay: ({overlay_width}, {overlay_height})");    
         
         for r in 0..image_height/overlay_height
         {
             for c in 0..image_width/overlay_width
             {
-                let _ = image::imageops::overlay(&mut altered_img, &self.overlay_img, (c * overlay_width) as i64, (r * overlay_height) as i64);
+                let _ = image::imageops::overlay(&mut altered_img, overlay_img, (c * overlay_width) as i64, (r * overlay_height) as i64);
             }
         }
 
-        println!("Finished overlay process!");
+        // println!("Finished overlay process!");
 
         altered_img.save(&image_path).unwrap();
 
@@ -143,13 +179,13 @@ fn main() -> io::Result<()> {
     let reference = dir_path.join("assets/minecraft/textures/block/beacon.png");
 
     let image: DynamicImage = image::open(&img_path).unwrap();
-    // let dst = TexturePack::copy(&dir_path, &std::env::current_dir().unwrap().join("weezer")).unwrap();
+    let dir_path = TexturePack::copy(&dir_path, &std::env::current_dir().unwrap().join("weezer")).unwrap();
 
     println!("Creating texture pack!");
 
     // let dir_path = dst;
 
-    let buf = dir_path.to_path_buf();
+
 
     let texture_pack = TexturePack::new(dir_path, &reference, image);
 
@@ -165,9 +201,9 @@ fn main() -> io::Result<()> {
 
     // bar.finish();
 
-    let path = std::env::current_dir().unwrap().join("blast_furnace_front_on.png");
+    // let path = std::env::current_dir().unwrap().join("blast_furnace_front_on.png");
 
-    texture_pack.overlay(&path).unwrap();
+    texture_pack.convert();
     // println!("{:?}", walk);
 
     Ok(())
