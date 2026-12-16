@@ -1,0 +1,4 @@
+Started!
+Finished reading paths and dirs!
+Creating texture pack!
+Started overlay process!
