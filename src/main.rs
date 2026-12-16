@@ -15,13 +15,13 @@ impl TexturePack
 {
     pub fn new(path: PathBuf, reference_texture: &Path, mut overlay_img: DynamicImage) -> Self
     {   
-        println!("{:?}", reference_texture);
+        // println!("{:?}", reference_texture);
 
         
         let ( width, height ) = image::image_dimensions(reference_texture).unwrap();
         let ( overlay_width, overlay_height ) = overlay_img.dimensions();
         
-        println!("Overlay: ({overlay_width}, {overlay_height})");
+        // println!("Overlay: ({overlay_width}, {overlay_height})");
         
         if overlay_width != overlay_height
         {
@@ -71,6 +71,7 @@ impl TexturePack
 
     pub fn overlay(&self, image_path: &Path) -> DynamicImage
     {
+        println!("Started overlay process!");
         let img: DynamicImage = image::open(&image_path).unwrap();
 
         let (image_width, image_height) = img.dimensions();
@@ -91,16 +92,19 @@ impl TexturePack
             }
         }
 
+        println!("Finished overlay process!");
+
         altered_img
     }
 }
 
 fn main() -> io::Result<()> {
 
+    println!("Started!");
     let dir_path = std::env::current_dir().unwrap().join("DEFAULT_PACK");
     let dir = fs::read_dir(&dir_path)?;
-    
     let img_path = std::env::current_dir().unwrap().join("oliver.png");
+    println!("Finished reading paths and dirs!");
 
     let mut image: DynamicImage = image::open(&img_path).unwrap();
 
@@ -108,6 +112,7 @@ fn main() -> io::Result<()> {
 
     let reference = dir_path.join("assets/minecraft/textures/block/beacon.png");
 
+    println!("Creating texture pack!");
     let texture_pack = TexturePack::new(dir_path, &reference, image);
 
     texture_pack.overlay(&reference).save("test.png");
